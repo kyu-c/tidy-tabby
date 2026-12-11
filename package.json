@@ -40,7 +40,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
-    "typescript": "~5.7.2",
+    "typescript": "7.0.2",
     "vite": "^6.2.0",
     "vitest": "^4.0.17"
   },
