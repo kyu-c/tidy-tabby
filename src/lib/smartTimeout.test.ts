@@ -60,9 +60,7 @@ describe("getWeightedAccessCount", () => {
 
     // Should be sum of individual weights
     const expected =
-      Math.exp(-DECAY_LAMBDA * 0) +
-      Math.exp(-DECAY_LAMBDA * 1) +
-      Math.exp(-DECAY_LAMBDA * 2);
+      Math.exp(0) + Math.exp(-DECAY_LAMBDA * 1) + Math.exp(-DECAY_LAMBDA * 2);
     expect(count).toBeCloseTo(expected, 5);
   });
 

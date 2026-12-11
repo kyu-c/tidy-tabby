@@ -12,7 +12,7 @@ pnpm dev              # Start Vite dev server
 pnpm build            # TypeScript compile + Vite build (outputs to build/)
 pnpm preview          # Preview production build
 
-# Linting & Formatting (Biome)
+# Linting & Formatting (Oxlint & Oxfmt)
 pnpm lint             # Check for lint and format issues
 pnpm lint:fix         # Fix lint and format issues
 pnpm format           # Format code only
