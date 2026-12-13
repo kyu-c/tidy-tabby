@@ -5,7 +5,9 @@ export const storageKeys = {
   autoClose: "autoClose",
   smartTimeout: "smartTimeout",
   accessHistory: "accessHistory",
-  excludedPatterns: "excludedPatterns",
+  urlRules: "urlRules",
+  legacyExcludedPatterns: "excludedPatterns",
+  legacyTimeoutOverrides: "timeoutOverrides",
   wizardVersion: "wizardVersion",
 };
 

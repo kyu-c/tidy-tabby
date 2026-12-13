@@ -9,11 +9,3 @@ export function normalizeUrl(url: string): string {
     return url;
   }
 }
-
-export function isUrlExcluded(
-  url: string | undefined,
-  patterns: string[],
-): boolean {
-  if (!url || patterns.length === 0) return false;
-  return patterns.some((pattern) => url.includes(pattern));
-}

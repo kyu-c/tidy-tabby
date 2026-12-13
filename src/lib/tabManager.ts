@@ -6,7 +6,13 @@ import {
   pruneAccessHistory,
   pruneTimestamps,
 } from "./smartTimeout";
-import { isUrlExcluded, normalizeUrl } from "./urls";
+import {
+  createUrlRuleMatcher,
+  migrateUrlRules,
+  type UrlRule,
+  type UrlRuleMatcher,
+} from "./urlRules";
+import { normalizeUrl } from "./urls";
 
 export type TabId = number;
 
@@ -22,6 +28,7 @@ export type TabManagerChromeApi = {
     local: {
       get(keys: string | string[]): Promise<Record<string, unknown>>;
       set(items: Record<string, unknown>): Promise<void>;
+      remove(keys: string[]): Promise<void>;
     };
   };
   tabs: {
@@ -41,7 +48,12 @@ export class TabManager {
 
   constructor(chromeApi: TabManagerChromeApi = chrome) {
     this.chromeApi = chromeApi;
-    this.readyPromise = this.loadAccessHistory();
+    this.readyPromise = Promise.all([
+      this.loadAccessHistory(),
+      migrateUrlRules(chromeApi.storage.local).catch((error) => {
+        logger.error("[TabManager] Failed to migrate URL rules", error);
+      }),
+    ]).then(() => undefined);
   }
 
   private async loadAccessHistory(): Promise<void> {
@@ -131,12 +143,26 @@ export class TabManager {
     return getEffectiveTimeoutMs(this.accessHistory.get(url), baseTimeoutMs);
   }
 
+  private resolveTimeoutMs(
+    url: string | undefined,
+    baseTimeoutMs: number,
+    smartTimeoutEnabled: boolean,
+    urlRuleMatcher: UrlRuleMatcher,
+  ): number {
+    const overrideTimeoutMs = urlRuleMatcher.getTimeoutMs(url);
+    if (overrideTimeoutMs !== undefined) return overrideTimeoutMs;
+    return smartTimeoutEnabled
+      ? this.getEffectiveTimeout(url || "", baseTimeoutMs)
+      : baseTimeoutMs;
+  }
+
   public async getTabTimeoutInfo(tabId: TabId): Promise<TabTimeoutInfo> {
+    await this.readyPromise;
     const result = await this.chromeApi.storage.local.get([
       storageKeys.timeoutMinutes,
       storageKeys.smartTimeout,
       storageKeys.autoClose,
-      storageKeys.excludedPatterns,
+      storageKeys.urlRules,
     ]);
 
     if (!result[storageKeys.autoClose]) {
@@ -148,9 +174,10 @@ export class TabManager {
       return { timeRemainingMs: null, isExcluded: false };
     }
 
-    const excludedPatterns = (result[storageKeys.excludedPatterns] ||
-      []) as string[];
-    if (isUrlExcluded(tab.url, excludedPatterns)) {
+    const urlRuleMatcher = createUrlRuleMatcher(
+      (result[storageKeys.urlRules] ?? []) as UrlRule[],
+    );
+    if (urlRuleMatcher.isExcluded(tab.url)) {
       return { timeRemainingMs: null, isExcluded: true };
     }
 
@@ -164,9 +191,12 @@ export class TabManager {
       return { timeRemainingMs: null, isExcluded: false };
     }
 
-    const effectiveTimeoutMs = smartTimeoutEnabled
-      ? this.getEffectiveTimeout(tab.url || "", baseTimeoutMs)
-      : baseTimeoutMs;
+    const effectiveTimeoutMs = this.resolveTimeoutMs(
+      tab.url,
+      baseTimeoutMs,
+      smartTimeoutEnabled,
+      urlRuleMatcher,
+    );
 
     const now = Date.now();
     const elapsed = now - lastAccessedMs;
@@ -221,16 +251,18 @@ export class TabManager {
   }
 
   public async cleanupInactiveTabs() {
+    await this.readyPromise;
     const result = await this.chromeApi.storage.local.get([
       storageKeys.timeoutMinutes,
       storageKeys.smartTimeout,
-      storageKeys.excludedPatterns,
+      storageKeys.urlRules,
     ]);
     const baseTimeoutMs =
       (result[storageKeys.timeoutMinutes] as number) * 60 * 1000;
     const smartTimeoutEnabled = result[storageKeys.smartTimeout] === true;
-    const excludedPatterns = (result[storageKeys.excludedPatterns] ||
-      []) as string[];
+    const urlRuleMatcher = createUrlRuleMatcher(
+      (result[storageKeys.urlRules] ?? []) as UrlRule[],
+    );
 
     logger.debug(
       `[TabManager] Cleaning up inactive tabs with base timeout ${result[storageKeys.timeoutMinutes]}m, smartTimeout=${smartTimeoutEnabled}`,
@@ -267,7 +299,7 @@ export class TabManager {
         continue;
       }
 
-      if (isUrlExcluded(tab.url, excludedPatterns)) {
+      if (urlRuleMatcher.isExcluded(tab.url)) {
         logger.debug("Tab URL matches excluded pattern, skipping");
         continue;
       }
@@ -280,9 +312,12 @@ export class TabManager {
         continue;
       }
 
-      const effectiveTimeoutMs = smartTimeoutEnabled
-        ? this.getEffectiveTimeout(tab.url || "", baseTimeoutMs)
-        : baseTimeoutMs;
+      const effectiveTimeoutMs = this.resolveTimeoutMs(
+        tab.url,
+        baseTimeoutMs,
+        smartTimeoutEnabled,
+        urlRuleMatcher,
+      );
 
       const minutesSinceLastAccessed = (now - lastAccessedMs) / 60000;
       const effectiveTimeoutMinutes = effectiveTimeoutMs / 60000;
@@ -305,11 +340,13 @@ export class TabManager {
    * 5. Tabs matching excluded URL patterns
    */
   public async closeAllTabs() {
+    await this.readyPromise;
     const result = await this.chromeApi.storage.local.get([
-      storageKeys.excludedPatterns,
+      storageKeys.urlRules,
     ]);
-    const excludedPatterns = (result[storageKeys.excludedPatterns] ||
-      []) as string[];
+    const urlRuleMatcher = createUrlRuleMatcher(
+      (result[storageKeys.urlRules] ?? []) as UrlRule[],
+    );
 
     const allTabs = await this.chromeApi.tabs.query({});
     for (const tab of allTabs) {
@@ -328,7 +365,7 @@ export class TabManager {
       if (this.lockedTabs.has(tab.id)) {
         continue;
       }
-      if (isUrlExcluded(tab.url, excludedPatterns)) {
+      if (urlRuleMatcher.isExcluded(tab.url)) {
         continue;
       }
 

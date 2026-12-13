@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { storageKeys } from "./chrome";
 import { TabManager, type TabManagerChromeApi } from "./tabManager";
+import type { UrlRule } from "./urlRules";
 
 const MS_PER_MINUTE = 60 * 1000;
 
@@ -21,6 +22,14 @@ function makeTab(overrides: Partial<chrome.tabs.Tab> = {}): chrome.tabs.Tab {
     url: "https://example.com/page",
     ...overrides,
   };
+}
+
+function makeNeverCloseRule(pattern: string): UrlRule {
+  return { pattern, matchType: "contains", timeoutMinutes: null };
+}
+
+function makeTimeoutRule(pattern: string, timeoutMinutes: number): UrlRule {
+  return { pattern, matchType: "contains", timeoutMinutes };
 }
 
 type StorageData = Record<string, unknown>;
@@ -54,6 +63,11 @@ function createMockChromeApi(
         set: vi.fn(async (items: StorageData) => {
           Object.assign(storage, items);
           storageSets.push({ ...items });
+        }),
+        remove: vi.fn(async (keys: string[]) => {
+          for (const key of keys) {
+            delete storage[key];
+          }
         }),
       },
     },
@@ -256,7 +270,7 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.autoClose]: true,
           [storageKeys.timeoutMinutes]: 30,
-          [storageKeys.excludedPatterns]: ["example.com"],
+          [storageKeys.urlRules]: [makeNeverCloseRule("example.com")],
         },
         tabs: [makeTab({ id: 1, url: "https://example.com/page" })],
       });
@@ -335,6 +349,32 @@ describe("TabManager", () => {
 
       const info = await manager.getTabTimeoutInfo(1);
       expect(info.timeRemainingMs).toBeGreaterThan(25 * MS_PER_MINUTE);
+    });
+
+    it("uses a fixed override timeout, ignoring smart timeout", async () => {
+      const now = Date.now();
+      const { manager } = await createTabManager({
+        storage: {
+          [storageKeys.autoClose]: true,
+          [storageKeys.timeoutMinutes]: 30,
+          [storageKeys.smartTimeout]: true,
+          [storageKeys.urlRules]: [makeTimeoutRule("http://localhost:", 5)],
+          [storageKeys.accessHistory]: {
+            "http://localhost:3000/": Array(10).fill(now - 1000),
+          },
+        },
+        tabs: [
+          makeTab({
+            id: 1,
+            url: "http://localhost:3000/",
+            lastAccessed: now - 2 * MS_PER_MINUTE,
+          }),
+        ],
+      });
+
+      const info = await manager.getTabTimeoutInfo(1);
+
+      expect(info.timeRemainingMs).toEqual(3 * MS_PER_MINUTE);
     });
 
     it("falls back to lastAccessedMsById when tab.lastAccessed is missing", async () => {
@@ -544,7 +584,6 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.timeoutMinutes]: 30,
           [storageKeys.smartTimeout]: false,
-          [storageKeys.excludedPatterns]: [],
         },
         tabs: [tab],
       });
@@ -566,7 +605,6 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.timeoutMinutes]: 30,
           [storageKeys.smartTimeout]: false,
-          [storageKeys.excludedPatterns]: [],
         },
         tabs: [tab],
       });
@@ -588,7 +626,6 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.timeoutMinutes]: 30,
           [storageKeys.smartTimeout]: false,
-          [storageKeys.excludedPatterns]: [],
         },
         tabs: [tab],
       });
@@ -610,7 +647,6 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.timeoutMinutes]: 30,
           [storageKeys.smartTimeout]: false,
-          [storageKeys.excludedPatterns]: [],
         },
         tabs: [tab],
       });
@@ -632,7 +668,6 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.timeoutMinutes]: 30,
           [storageKeys.smartTimeout]: false,
-          [storageKeys.excludedPatterns]: [],
         },
         tabs: [tab],
       });
@@ -654,7 +689,6 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.timeoutMinutes]: 30,
           [storageKeys.smartTimeout]: false,
-          [storageKeys.excludedPatterns]: [],
         },
         tabs: [tab],
       });
@@ -677,7 +711,28 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.timeoutMinutes]: 30,
           [storageKeys.smartTimeout]: false,
-          [storageKeys.excludedPatterns]: ["mail.google.com"],
+          [storageKeys.urlRules]: [makeNeverCloseRule("mail.google.com")],
+        },
+        tabs: [tab],
+      });
+
+      await manager.cleanupInactiveTabs();
+
+      expect(removedTabIds).toEqual([]);
+    });
+
+    it("honors legacy excluded patterns after migrating them", async () => {
+      const tab = makeTab({
+        id: 1,
+        url: "https://mail.google.com/inbox",
+        lastAccessed: Date.now() - 40 * MS_PER_MINUTE,
+      });
+
+      const { manager, removedTabIds } = await createTabManager({
+        storage: {
+          [storageKeys.timeoutMinutes]: 30,
+          [storageKeys.smartTimeout]: false,
+          [storageKeys.legacyExcludedPatterns]: ["mail.google.com"],
         },
         tabs: [tab],
       });
@@ -698,7 +753,6 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.timeoutMinutes]: 30,
           [storageKeys.smartTimeout]: false,
-          [storageKeys.excludedPatterns]: [],
         },
         tabs: [tab],
       });
@@ -720,10 +774,63 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.timeoutMinutes]: 30,
           [storageKeys.smartTimeout]: true,
-          [storageKeys.excludedPatterns]: [],
           [storageKeys.accessHistory]: {
             "https://frequent.com": Array(10).fill(now - 1000),
           },
+        },
+        tabs: [tab],
+      });
+
+      await manager.cleanupInactiveTabs();
+
+      expect(removedTabIds).toEqual([]);
+    });
+
+    it("closes tabs past their override timeout", async () => {
+      const now = Date.now();
+      const tabs = [
+        makeTab({
+          id: 1,
+          url: "http://localhost:3000/",
+          lastAccessed: now - 10 * MS_PER_MINUTE,
+        }),
+        makeTab({
+          id: 2,
+          url: "https://example.com/",
+          lastAccessed: now - 10 * MS_PER_MINUTE,
+        }),
+      ];
+
+      const { manager, removedTabIds } = await createTabManager({
+        storage: {
+          [storageKeys.timeoutMinutes]: 30,
+          [storageKeys.smartTimeout]: false,
+          [storageKeys.urlRules]: [makeTimeoutRule("localhost", 5)],
+        },
+        tabs,
+      });
+
+      await manager.cleanupInactiveTabs();
+
+      expect(removedTabIds).toEqual([1]);
+    });
+
+    it("keeps excluded tabs even when an override matches", async () => {
+      const now = Date.now();
+      const tab = makeTab({
+        id: 1,
+        url: "http://localhost:3000/",
+        lastAccessed: now - 10 * MS_PER_MINUTE,
+      });
+
+      const { manager, removedTabIds } = await createTabManager({
+        storage: {
+          [storageKeys.timeoutMinutes]: 30,
+          [storageKeys.smartTimeout]: false,
+          [storageKeys.urlRules]: [
+            makeNeverCloseRule("localhost:3000"),
+            makeTimeoutRule("localhost", 5),
+          ],
         },
         tabs: [tab],
       });
@@ -757,7 +864,6 @@ describe("TabManager", () => {
         storage: {
           [storageKeys.timeoutMinutes]: 30,
           [storageKeys.smartTimeout]: false,
-          [storageKeys.excludedPatterns]: [],
         },
         tabs,
       });
@@ -776,7 +882,7 @@ describe("TabManager", () => {
       ];
 
       const { manager, removedTabIds } = await createTabManager({
-        storage: { [storageKeys.excludedPatterns]: [] },
+        storage: {},
         tabs,
       });
 
@@ -792,7 +898,7 @@ describe("TabManager", () => {
       ];
 
       const { manager, removedTabIds } = await createTabManager({
-        storage: { [storageKeys.excludedPatterns]: [] },
+        storage: {},
         tabs,
       });
 
@@ -808,7 +914,7 @@ describe("TabManager", () => {
       ];
 
       const { manager, removedTabIds } = await createTabManager({
-        storage: { [storageKeys.excludedPatterns]: [] },
+        storage: {},
         tabs,
       });
 
@@ -824,7 +930,7 @@ describe("TabManager", () => {
       ];
 
       const { manager, removedTabIds } = await createTabManager({
-        storage: { [storageKeys.excludedPatterns]: [] },
+        storage: {},
         tabs,
       });
 
@@ -840,7 +946,7 @@ describe("TabManager", () => {
       ];
 
       const { manager, removedTabIds } = await createTabManager({
-        storage: { [storageKeys.excludedPatterns]: [] },
+        storage: {},
         tabs,
       });
 
@@ -857,7 +963,9 @@ describe("TabManager", () => {
       ];
 
       const { manager, removedTabIds } = await createTabManager({
-        storage: { [storageKeys.excludedPatterns]: ["mail.google.com"] },
+        storage: {
+          [storageKeys.urlRules]: [makeNeverCloseRule("mail.google.com")],
+        },
         tabs,
       });
 
@@ -873,7 +981,7 @@ describe("TabManager", () => {
       ];
 
       const { manager, removedTabIds } = await createTabManager({
-        storage: { [storageKeys.excludedPatterns]: [] },
+        storage: {},
         tabs,
       });
 
@@ -893,7 +1001,9 @@ describe("TabManager", () => {
       ];
 
       const { manager, removedTabIds } = await createTabManager({
-        storage: { [storageKeys.excludedPatterns]: ["mail.google.com"] },
+        storage: {
+          [storageKeys.urlRules]: [makeNeverCloseRule("mail.google.com")],
+        },
         tabs,
       });
 

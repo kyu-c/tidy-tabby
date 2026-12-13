@@ -35,7 +35,7 @@ import {
   type UnlockTabMessage,
 } from "@/lib/chrome";
 import { logger } from "@/lib/logger";
-import { isUrlExcluded } from "@/lib/urls";
+import { createUrlRuleMatcher, type UrlRule } from "@/lib/urlRules";
 import {
   Tooltip,
   TooltipContent,
@@ -150,8 +150,10 @@ async function getTabs(): Promise<Tab[]> {
     kind: "getLockedTabs",
   } satisfies GetLockedTabsMessage);
 
-  const result = await chrome.storage.local.get(storageKeys.excludedPatterns);
-  const excludedPatterns: string[] = result[storageKeys.excludedPatterns] || [];
+  const result = await chrome.storage.local.get(storageKeys.urlRules);
+  const urlRuleMatcher = createUrlRuleMatcher(
+    (result[storageKeys.urlRules] ?? []) as UrlRule[],
+  );
 
   const tabs = await chrome.tabs.query({});
   return tabs
@@ -163,7 +165,7 @@ async function getTabs(): Promise<Tab[]> {
       locked: lockedTabs.lockedTabs.includes(tab.id!),
       pinned: tab.pinned,
       audible: tab.audible ?? false,
-      excluded: isUrlExcluded(tab.url, excludedPatterns),
+      excluded: urlRuleMatcher.isExcluded(tab.url),
     }));
 }
 

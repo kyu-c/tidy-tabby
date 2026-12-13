@@ -7,6 +7,7 @@ import Settings from "@/components/Settings";
 import SettingsPage from "@/components/SettingsPage";
 import SetupWizard from "@/components/SetupWizard";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import UrlRulesPage from "@/components/UrlRulesPage";
 import type {
   CleanupInactiveTabsMessage,
   CloseAllTabsMessage,
@@ -14,7 +15,7 @@ import type {
 import { storageKeys } from "@/lib/chrome";
 import { CURRENT_WIZARD_VERSION } from "@/lib/constants";
 
-type View = "loading" | "wizard" | "tabs" | "settings";
+type View = "loading" | "wizard" | "tabs" | "settings" | "urlRules";
 
 function LoadingView() {
   return (
@@ -100,7 +101,13 @@ function App() {
             <SetupWizard onComplete={() => setView("tabs")} />
           )}
           {view === "settings" && (
-            <SettingsPage onBack={() => setView("tabs")} />
+            <SettingsPage
+              onBack={() => setView("tabs")}
+              onOpenUrlRules={() => setView("urlRules")}
+            />
+          )}
+          {view === "urlRules" && (
+            <UrlRulesPage onBack={() => setView("settings")} />
           )}
           {view === "tabs" && (
             <TabsView onOpenSettings={() => setView("settings")} />
