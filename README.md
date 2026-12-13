@@ -24,9 +24,14 @@ When enabled, frequently visited tabs get extended timeouts before being closed.
 
 Lock individual tabs to protect them from being closed. Locked tabs persist across browser sessions via URL matching.
 
-### URL Exclusion Patterns
+### URL Rules
 
-Add URL patterns to exclude specific sites from auto-closing. Any tab whose URL contains a pattern you've added will be protected.
+Add rules to control how specific sites are closed. Each rule matches tab URLs by **Contains** or **Regex** (both case-insensitive) and either:
+
+- **Never close** the matching tabs, or
+- **Close after** a custom timeout. Smart Timeout does not extend these.
+
+If several timeouts match, the shortest wins. "Never close" always wins over a timeout.
 
 ### Protected Tabs
 
@@ -36,7 +41,7 @@ The following tabs are always protected from auto-closing:
 - Pinned tabs
 - Tabs playing audio
 - Locked tabs
-- Tabs matching excluded URL patterns
+- Tabs matching a "Never close" URL rule
 
 ### Quick Actions
 
