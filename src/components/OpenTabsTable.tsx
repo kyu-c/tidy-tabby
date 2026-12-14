@@ -209,7 +209,6 @@ export default function OpenTabsTable() {
         </div>
       ),
       accessorKey: "locked",
-      size: 40,
       cell: ({ row }) => (
         <div className="flex items-center justify-center">
           <Checkbox
@@ -224,7 +223,6 @@ export default function OpenTabsTable() {
     {
       header: "Tab",
       accessorKey: "title",
-      size: 450,
       cell: ({ row }) => (
         <div className="flex items-center gap-2 group">
           <div className="relative h-5 w-5">
@@ -285,7 +283,11 @@ export default function OpenTabsTable() {
     <div className="container mx-auto">
       <h1 className="text-xl font-bold mb-4 ml-2">Open Tabs</h1>
       <div className="rounded-md border">
-        <Table className="w-full">
+        <Table className="w-full table-fixed">
+          <colgroup>
+            <col className="w-11" />
+            <col />
+          </colgroup>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -310,10 +312,7 @@ export default function OpenTabsTable() {
                   data-state={row.getIsSelected() && "selected"}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      style={{ width: `${cell.column.getSize()}px` }}
-                    >
+                    <TableCell key={cell.id}>
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),
