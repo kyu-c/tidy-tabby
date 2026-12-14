@@ -6,12 +6,13 @@ import { storageKeys } from "@/lib/chrome";
 import {
   isSameUrlRule,
   isValidRegex,
+  looksLikeRegex,
   type UrlRule,
   type UrlRuleMatchType,
 } from "@/lib/urlRules";
 import { cn } from "@/lib/utils";
 
-const DEFAULT_RULE_TIMEOUT_MINUTES = 5;
+const DEFAULT_RULE_TIMEOUT_MINUTES = 30;
 
 function formatDuration(totalMinutes: number): string {
   const hours = Math.floor(totalMinutes / 60);
@@ -58,9 +59,8 @@ function UrlRuleEditor({
 }: UrlRuleEditorProps) {
   const initialMinutes = rule?.timeoutMinutes ?? DEFAULT_RULE_TIMEOUT_MINUTES;
   const [pattern, setPattern] = useState(rule?.pattern ?? "");
-  const [matchType, setMatchType] = useState<UrlRuleMatchType>(
-    rule?.matchType ?? "contains",
-  );
+  const [chosenMatchType, setChosenMatchType] =
+    useState<UrlRuleMatchType | null>(rule?.matchType ?? null);
   const [neverClose, setNeverClose] = useState(
     rule !== undefined && rule.timeoutMinutes === null,
   );
@@ -68,6 +68,8 @@ function UrlRuleEditor({
   const [minutes, setMinutes] = useState(String(initialMinutes % 60));
 
   const trimmedPattern = pattern.trim();
+  const matchType =
+    chosenMatchType ?? (looksLikeRegex(trimmedPattern) ? "regex" : "contains");
   const timeoutMinutes = parseTimeoutMinutes(hours, minutes);
   const isInvalidRegex =
     matchType === "regex" &&
@@ -99,7 +101,7 @@ function UrlRuleEditor({
           size="sm"
           type="button"
           variant={matchType === "contains" ? "default" : "outline"}
-          onClick={() => setMatchType("contains")}
+          onClick={() => setChosenMatchType("contains")}
         >
           Contains
         </Button>
@@ -107,7 +109,7 @@ function UrlRuleEditor({
           size="sm"
           type="button"
           variant={matchType === "regex" ? "default" : "outline"}
-          onClick={() => setMatchType("regex")}
+          onClick={() => setChosenMatchType("regex")}
         >
           Regex
         </Button>

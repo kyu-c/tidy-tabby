@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { storageKeys } from "./chrome";
 import {
   createUrlRuleMatcher,
+  looksLikeRegex,
   migrateUrlRules,
   type UrlRule,
   type UrlRulesStorage,
@@ -114,5 +115,29 @@ describe("migrateUrlRules", () => {
       [storageKeys.urlRules]: urlRules,
       [storageKeys.legacyExcludedPatterns]: ["mail.google.com"],
     });
+  });
+});
+
+describe("looksLikeRegex", () => {
+  it.each([
+    "^https://github.com",
+    "localhost:3000$",
+    "github.com/.*/pull",
+    "localhost:\\d+",
+    "example\\.com",
+    "item-[0-9]",
+    "(mail|docs).google.com",
+    "(app(-staging)?|admin).example.com",
+  ])("detects %s", (pattern) => {
+    expect(looksLikeRegex(pattern)).toEqual(true);
+  });
+
+  it.each([
+    "example.com",
+    "https://example.com/page?id=1",
+    "http://localhost:",
+    "^(",
+  ])("ignores %s", (pattern) => {
+    expect(looksLikeRegex(pattern)).toEqual(false);
   });
 });

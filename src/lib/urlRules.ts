@@ -33,6 +33,31 @@ export function isValidRegex(pattern: string): boolean {
   }
 }
 
+const MAX_REGEX_DETECTION_LENGTH = 500;
+
+const REGEX_SIGNALS = [/^\^/, /\$$/, /\.[*+]/, /\\[.dDwWsS/]/, /\[[^\]]+\]/];
+
+/**
+ * Only strong signals count: a bare `.` or `?` is common in plain URLs.
+ */
+export function looksLikeRegex(pattern: string): boolean {
+  if (pattern.length > MAX_REGEX_DETECTION_LENGTH) return false;
+  return (
+    (REGEX_SIGNALS.some((signal) => signal.test(pattern)) ||
+      hasGroupAlternation(pattern)) &&
+    isValidRegex(pattern)
+  );
+}
+
+function hasGroupAlternation(pattern: string): boolean {
+  const pipeIndex = pattern.indexOf("|", pattern.indexOf("(") + 1);
+  return (
+    pattern.includes("(") &&
+    pipeIndex !== -1 &&
+    pattern.lastIndexOf(")") > pipeIndex
+  );
+}
+
 export function isSameUrlRule(a: UrlRule, b: UrlRule): boolean {
   return a.pattern === b.pattern && a.matchType === b.matchType;
 }
