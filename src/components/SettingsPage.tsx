@@ -1,11 +1,10 @@
 import { ArrowLeft, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
 import { ThemeMenu } from "@/components/ThemeMenu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { storageKeys } from "@/lib/chrome";
+import type { AutoCloseSettings } from "@/lib/chrome";
 import {
   Tooltip,
   TooltipContent,
@@ -14,78 +13,26 @@ import {
 } from "./ui/tooltip";
 
 type SettingsPageProps = {
+  settings: AutoCloseSettings;
+  onChange: (changes: Partial<AutoCloseSettings>) => void;
+  urlRuleCount: number;
   onBack: () => void;
   onOpenUrlRules: () => void;
 };
 
 export default function SettingsPage({
+  settings: { autoClose, smartTimeout, timeoutMinutes },
+  onChange,
+  urlRuleCount,
   onBack,
   onOpenUrlRules,
 }: SettingsPageProps) {
-  const [autoClose, setAutoClose] = useState(false);
-  const [smartTimeout, setSmartTimeout] = useState(false);
-  const [hours, setHours] = useState(3);
-  const [minutes, setMinutes] = useState(0);
-  const [urlRuleCount, setUrlRuleCount] = useState(0);
-  const [hydrated, setHydrated] = useState(false);
+  const hours = Math.floor(timeoutMinutes / 60);
+  const minutes = timeoutMinutes % 60;
 
-  // Load settings from storage
-  useEffect(() => {
-    let cancelled = false;
-
-    chrome.storage.local.get(
-      [
-        storageKeys.timeoutMinutes,
-        storageKeys.autoClose,
-        storageKeys.smartTimeout,
-        storageKeys.urlRules,
-      ],
-      (result) => {
-        if (cancelled) return;
-
-        const totalMinutes = result[storageKeys.timeoutMinutes] as
-          | number
-          | undefined;
-        if (totalMinutes !== undefined) {
-          setHours(Math.floor(totalMinutes / 60));
-          setMinutes(totalMinutes % 60);
-        }
-
-        setAutoClose(
-          (result[storageKeys.autoClose] as boolean | undefined) ?? false,
-        );
-        setSmartTimeout(
-          (result[storageKeys.smartTimeout] as boolean | undefined) ?? false,
-        );
-        setUrlRuleCount(
-          ((result[storageKeys.urlRules] as unknown[] | undefined) ?? [])
-            .length,
-        );
-        setHydrated(true);
-      },
-    );
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Persist settings to storage
-  useEffect(() => {
-    if (!hydrated) return;
-    const totalMinutes = hours * 60 + minutes;
-    chrome.storage.local.set({ [storageKeys.timeoutMinutes]: totalMinutes });
-  }, [hours, hydrated, minutes]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    chrome.storage.local.set({ [storageKeys.autoClose]: autoClose });
-  }, [autoClose, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    chrome.storage.local.set({ [storageKeys.smartTimeout]: smartTimeout });
-  }, [hydrated, smartTimeout]);
+  const updateTimeout = (hours: number, minutes: number) => {
+    onChange({ timeoutMinutes: hours * 60 + minutes });
+  };
 
   return (
     <div className="w-full">
@@ -116,7 +63,7 @@ export default function SettingsPage({
             </div>
             <Switch
               checked={autoClose}
-              onCheckedChange={(checked) => setAutoClose(checked)}
+              onCheckedChange={(autoClose) => onChange({ autoClose })}
             />
           </div>
 
@@ -131,8 +78,9 @@ export default function SettingsPage({
                     min={0}
                     value={hours}
                     onChange={(e) =>
-                      setHours(
+                      updateTimeout(
                         Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                        minutes,
                       )
                     }
                     className="w-16 text-center"
@@ -146,7 +94,8 @@ export default function SettingsPage({
                     max={59}
                     value={minutes}
                     onChange={(e) =>
-                      setMinutes(
+                      updateTimeout(
+                        hours,
                         Math.max(
                           0,
                           Math.min(
@@ -181,7 +130,7 @@ export default function SettingsPage({
                 </div>
                 <Switch
                   checked={smartTimeout}
-                  onCheckedChange={(checked) => setSmartTimeout(checked)}
+                  onCheckedChange={(smartTimeout) => onChange({ smartTimeout })}
                 />
               </div>
             </>

@@ -9,6 +9,12 @@ export const storageKeys = {
   legacyExcludedPatterns: "excludedPatterns",
   legacyTimeoutOverrides: "timeoutOverrides",
   wizardVersion: "wizardVersion",
+} as const;
+
+export type AutoCloseSettings = {
+  autoClose: boolean;
+  smartTimeout: boolean;
+  timeoutMinutes: number;
 };
 
 export type CloseAllTabsMessage = {

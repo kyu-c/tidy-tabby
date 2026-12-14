@@ -1,8 +1,7 @@
 import { ArrowLeft, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { storageKeys } from "@/lib/chrome";
 import {
   isSameUrlRule,
   isValidRegex,
@@ -197,43 +196,21 @@ function UrlRuleEditor({
 }
 
 type UrlRulesPageProps = {
+  autoClose: boolean;
+  rules: UrlRule[];
+  onChange: (rules: UrlRule[]) => void;
   onBack: () => void;
 };
 
-export default function UrlRulesPage({ onBack }: UrlRulesPageProps) {
-  const [rules, setRules] = useState<UrlRule[]>([]);
-  const [hydrated, setHydrated] = useState(false);
-  const [autoClose, setAutoClose] = useState(false);
+export default function UrlRulesPage({
+  autoClose,
+  rules,
+  onChange,
+  onBack,
+}: UrlRulesPageProps) {
   const [search, setSearch] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [editingRule, setEditingRule] = useState<UrlRule | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    chrome.storage.local.get(
-      [storageKeys.autoClose, storageKeys.urlRules],
-      (result) => {
-        if (cancelled) return;
-        setAutoClose(result[storageKeys.autoClose] === true);
-        setRules(
-          sortUrlRules(
-            (result[storageKeys.urlRules] as UrlRule[] | undefined) ?? [],
-          ),
-        );
-        setHydrated(true);
-      },
-    );
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const persistRules = (nextRules: UrlRule[]) => {
-    setRules(nextRules);
-    chrome.storage.local.set({ [storageKeys.urlRules]: nextRules });
-  };
 
   const saveRule = (originalRule: UrlRule | null, rule: UrlRule) => {
     const otherRules = rules.filter(
@@ -241,13 +218,13 @@ export default function UrlRulesPage({ onBack }: UrlRulesPageProps) {
         !isSameUrlRule(r, rule) &&
         !(originalRule && isSameUrlRule(r, originalRule)),
     );
-    persistRules(sortUrlRules([...otherRules, rule]));
+    onChange(sortUrlRules([...otherRules, rule]));
     setIsAdding(false);
     setEditingRule(null);
   };
 
   const deleteRule = (rule: UrlRule) => {
-    persistRules(rules.filter((r) => !isSameUrlRule(r, rule)));
+    onChange(rules.filter((r) => !isSameUrlRule(r, rule)));
     setEditingRule(null);
   };
 
@@ -262,7 +239,7 @@ export default function UrlRulesPage({ onBack }: UrlRulesPageProps) {
   };
 
   const normalizedSearch = search.trim().toLowerCase();
-  const visibleRules = rules.filter((rule) =>
+  const visibleRules = sortUrlRules(rules).filter((rule) =>
     rule.pattern.toLowerCase().includes(normalizedSearch),
   );
 
@@ -288,11 +265,7 @@ export default function UrlRulesPage({ onBack }: UrlRulesPageProps) {
             onChange={(e) => setSearch(e.target.value)}
             className="flex-1"
           />
-          <Button
-            variant="secondary"
-            onClick={startAdding}
-            disabled={!hydrated}
-          >
+          <Button variant="secondary" onClick={startAdding}>
             <Plus className="h-4 w-4" />
             Add rule
           </Button>

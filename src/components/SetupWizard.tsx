@@ -5,15 +5,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { storageKeys } from "@/lib/chrome";
+import type { AutoCloseSettings } from "@/lib/chrome";
 import {
-  CURRENT_WIZARD_VERSION,
   DEFAULT_TIMEOUT_HOURS,
   DEFAULT_TIMEOUT_MINUTES,
 } from "@/lib/constants";
 
 type SetupWizardProps = {
-  onComplete: () => void;
+  onComplete: (changes: Partial<AutoCloseSettings>) => void;
 };
 
 type Step = "welcome" | "timeout" | "smartTimeout";
@@ -49,21 +48,12 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
     }
   };
 
-  const handleFinish = async () => {
-    if (autoClose) {
-      await chrome.storage.local.set({
-        [storageKeys.wizardVersion]: CURRENT_WIZARD_VERSION,
-        [storageKeys.autoClose]: true,
-        [storageKeys.timeoutMinutes]: hours * 60 + minutes,
-        [storageKeys.smartTimeout]: smartTimeout,
-      });
-    } else {
-      await chrome.storage.local.set({
-        [storageKeys.wizardVersion]: CURRENT_WIZARD_VERSION,
-        [storageKeys.autoClose]: false,
-      });
-    }
-    onComplete();
+  const handleFinish = () => {
+    onComplete(
+      autoClose
+        ? { autoClose, timeoutMinutes: hours * 60 + minutes, smartTimeout }
+        : { autoClose },
+    );
   };
 
   return (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import tidyTabby from "@/assets/tidy-tabby.png";
 import CloseAllTabsButton from "@/components/CloseAllTabsButton";
 import CloseInactiveButton from "@/components/CloseInactiveButton";
@@ -8,14 +8,12 @@ import SettingsPage from "@/components/SettingsPage";
 import SetupWizard from "@/components/SetupWizard";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import UrlRulesPage from "@/components/UrlRulesPage";
+import { useSettings } from "@/hooks/useSettings";
 import type {
   CleanupInactiveTabsMessage,
   CloseAllTabsMessage,
 } from "@/lib/chrome";
-import { storageKeys } from "@/lib/chrome";
-import { CURRENT_WIZARD_VERSION } from "@/lib/constants";
-
-type View = "loading" | "wizard" | "tabs" | "settings" | "urlRules";
+type View = "tabs" | "settings" | "urlRules";
 
 function LoadingView() {
   return (
@@ -77,40 +75,35 @@ function TabsView({ onOpenSettings }: TabsViewProps) {
 }
 
 function App() {
-  const [view, setView] = useState<View>("loading");
-
-  useEffect(() => {
-    chrome.storage.local.get(storageKeys.wizardVersion, (result) => {
-      const storedVersion = result[storageKeys.wizardVersion] as
-        | number
-        | undefined;
-      if (storedVersion === CURRENT_WIZARD_VERSION) {
-        setView("tabs");
-      } else {
-        setView("wizard");
-      }
-    });
-  }, []);
+  const { status, settings, updateSettings, completeSetup } = useSettings();
+  const [page, setPage] = useState<View>("tabs");
+  const view = status === "ready" ? page : status;
 
   return (
     <ThemeProvider>
       <div className="flex w-[600px] p-3 bg-slate-100 dark:bg-transparent">
         <div className="flex flex-col items-center w-full h-full rounded-xl p-3 bg-white dark:bg-transparent">
           {view === "loading" && <LoadingView />}
-          {view === "wizard" && (
-            <SetupWizard onComplete={() => setView("tabs")} />
-          )}
+          {view === "wizard" && <SetupWizard onComplete={completeSetup} />}
           {view === "settings" && (
             <SettingsPage
-              onBack={() => setView("tabs")}
-              onOpenUrlRules={() => setView("urlRules")}
+              settings={settings}
+              onChange={updateSettings}
+              urlRuleCount={settings.urlRules.length}
+              onBack={() => setPage("tabs")}
+              onOpenUrlRules={() => setPage("urlRules")}
             />
           )}
           {view === "urlRules" && (
-            <UrlRulesPage onBack={() => setView("settings")} />
+            <UrlRulesPage
+              autoClose={settings.autoClose}
+              rules={settings.urlRules}
+              onChange={(urlRules) => updateSettings({ urlRules })}
+              onBack={() => setPage("settings")}
+            />
           )}
           {view === "tabs" && (
-            <TabsView onOpenSettings={() => setView("settings")} />
+            <TabsView onOpenSettings={() => setPage("settings")} />
           )}
         </div>
       </div>
