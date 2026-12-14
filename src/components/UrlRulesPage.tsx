@@ -253,11 +253,6 @@ export default function UrlRulesPage({
       </div>
 
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Rules match URLs case-insensitively. If several timeouts match, the
-          shortest wins; "Never close" always wins.
-        </p>
-
         <div className="flex gap-2">
           <Input
             placeholder="Search rules"
